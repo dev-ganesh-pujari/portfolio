@@ -320,10 +320,10 @@ export default function Home() {
             LinkedIn
           </a>
 
-          <a className="button ghost" href="/resume.pdf">
+          {/* <a className="button ghost" href="/resume.pdf">
             <FaDownload size={17} />
             Resume
-          </a>
+          </a> */}
         </div>
       </section>
 
