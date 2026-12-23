@@ -1,145 +1,417 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Auto Rickshaw Rush</title>
-<meta name="claude:search" content="A lane-dodging driving game. Steer an auto rickshaw past cows, potholes and buses as the speed rises. Play with taps or arrow keys.">
-<style>
-:root{color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html,body{height:100%;margin:0}
-body{background:#141416;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;user-select:none}
-#top{font-size:18px;font-weight:700}
-#wrap{position:relative;width:min(100%,520px,calc((100vh - 44px) * 0.5625));aspect-ratio:9/16}
-#tb{position:absolute;left:0;bottom:0;height:8px;width:0;background:#ffd23f;pointer-events:none}
-canvas{width:100%;height:100%;display:block}
-#msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000a;text-align:center;gap:12px;padding:16px}
-#msg[hidden]{display:none}
-button{font-size:20px;font-weight:700;padding:14px 32px;border:0;border-radius:12px;background:#ffd23f;color:#241a33;cursor:pointer}
-</style>
-</head>
-<body>
-<div id="top">Score <span id="s">0</span> · Best <span id="b">0</span></div>
-<div id="wrap">
-<canvas id="c" width="360" height="640"></canvas>
-<div id="say" style="position:absolute;top:8px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 14px;border-radius:12px;background:#fff;color:#241a33;font-size:15px;font-weight:700;text-align:center;pointer-events:none">Passengers will hop in!</div>
-<div id="tb"></div>
-<button id="horn" style="position:absolute;right:2px;bottom:12px;width:56px;height:56px;padding:0;border-radius:50%;border:5px solid transparent;font-size:13px;box-shadow:0 4px 10px #0008">HORN</button>
-<div id="msg"><h1>Auto Rickshaw Rush</h1><p id="t">Tap left or right side, or use arrow keys.</p><button id="go">Start</button></div>
-</div>
-<script>
-const $=id=>document.getElementById(id),x=$("c").getContext("2d");
-let best=0;try{best=+localStorage.getItem("rush-best")||0}catch(e){}
-$("b").textContent=best;
-let lane=1,px=180,items=[],time=0,gap=0,last=0,on=false;
-let p=-1,left=2,tip=0,bonus=0,turn=0,cool=0;
-const P=[["👵 Gently!",100],["🧑‍🎓 Swerve late!",0],["🍅 No potholes!",100]];
-const say=t=>$("say").textContent=t;
-let ac;
-function tone(f,d,type="square",end=f,at=0){
-  if(!ac)return;const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();
-  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+d);
-  g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
-  o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d);
-}
-function ride(dt){
-  left-=dt;cool-=dt;
-  const h=100-Math.max(0,cool)*20;
-  $("horn").style.background=`linear-gradient(#241a33,#241a33) padding-box,conic-gradient(#ffd23f ${h}%,#777 0) border-box`;
-  $("horn").style.color=h<100?"#999":"#ffd23f";
-  $("tb").style.width=p<0?"0":Math.max(0,left/12*100)+"%";
-  if(left>0)return;
-  if(p<0){p=turn++%3;tip=P[p][1];left=12;say(P[p][0])}
-  else{bonus+=tip;tone(660,.1,"sine");tone(990,.2,"sine",990,.1);say(`Dropped! Tip +${tip}`);p=-1;left=3}
-}
-function horn(){
-  if(!on||cool>0)return;cool=5;say("PEEP PEEP!");tone(420,.15);tone(420,.2,"square",420,.2);
-  items=items.filter(i=>!(i.l===lane&&i.y<PY&&(i.e==="cow"||i.e==="dog")));
-}
-const LX=[60,180,300],PY=520;
-function box(c,a,b,w,h,r){x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
-function oval(c,a,b,w,h){x.fillStyle=c;x.beginPath();x.ellipse(a,b,w,h,0,0,7);x.fill()}
-function sprite(k,a,b){
-  x.save();x.translate(a,b);
-  oval("#0004",5,7,28,k==="bus"?60:40);
-  if(k==="auto"){
-    box("#111",-5,-46,10,18,4);box("#111",-30,14,10,24,4);box("#111",20,14,10,24,4);
-    box("#f2c200",-24,-20,48,62,10);box("#f2c200",-15,-40,30,26,12);
-    box("#9fd3ee",-17,-22,34,12,4);box("#1c7a3e",-21,-8,42,42,9);box("#2a9652",-15,-3,30,32,7);
-    box("#e33",-20,37,9,5,2);box("#e33",11,37,9,5,2);oval("#fff8c4",0,-35,5,4);
-  }else if(k==="bus"){
-    box("#111",-33,-44,8,22,3);box("#111",25,-44,8,22,3);box("#111",-33,26,8,22,3);box("#111",25,26,8,22,3);
-    box("#c9402f",-28,-64,56,128,10);box("#9fd3ee",-23,-58,46,16,5);box("#e8e0d0",-20,-34,40,82,6);
-    box("#bbb3a4",-13,-22,26,20,4);box("#bbb3a4",-13,14,26,20,4);
-  }else if(k==="car"){
-    box("#111",-28,-30,8,18,3);box("#111",20,-30,8,18,3);box("#111",-28,16,8,18,3);box("#111",20,16,8,18,3);
-    box("#2f6fc4",-24,-42,48,84,14);box("#9fd3ee",-18,-20,36,16,5);box("#4a88d8",-18,-2,36,26,5);box("#9fd3ee",-16,24,32,9,3);
-  }else{
-    const c=k==="cow"?"#eee6da":"#a9713f",d=k==="cow"?"#5a3d2b":"#6e4526";
-    if(k==="dog")x.scale(.65,.65);
-    for(const i of [-19,19])for(const j of [-12,26])oval(d,i,j,6,10);
-    oval(c,0,8,21,36);oval(d,-7,0,9,13);oval(d,9,22,8,10);
-    oval(d,-15,-32,9,5);oval(d,15,-32,9,5);oval(c,0,-36,12,17);oval(d,0,-49,8,6);
-    if(k==="cow"){oval("#c9a86a",-9,-44,3,8);oval("#c9a86a",9,-44,3,8)}
-    box(d,-2,42,4,20,2);
-  }
-  x.restore();
-}
-function draw(){
-  x.fillStyle="#3d3d46";x.fillRect(0,0,360,640);
-  x.fillStyle="#fff";
-  const off=(time*300)%80;
-  for(let y=-80+off;y<640;y+=80){x.fillRect(118,y,4,40);x.fillRect(238,y,4,40)}
-  box("#d9b23c",4,0,5,640,0);box("#d9b23c",351,0,5,640,0);
-  for(const i of items){
-    if(i.e==="pothole"){oval("#6b655f",LX[i.l],i.y,38,25);oval("#1d1a1c",LX[i.l]+3,i.y+2,30,19)}
-    else sprite(i.e,LX[i.l],i.y);
-  }
-  sprite("auto",px,PY);
-}
-function loop(now){
-  if(!on)return;
-  const dt=Math.min((now-last)/1000,.05);last=now;time+=dt;
-  const speed=Math.min(520,220+time*8);
-  gap-=speed*dt;
-  if(gap<=0){
-    items.push({l:Math.floor(Math.random()*3),y:-80,e:["cow","dog","bus","car","pothole"][Math.floor(Math.random()*5)]});
-    gap=260;
-  }
-  for(const i of items)i.y+=speed*dt;
-  px+=(LX[lane]-px)*Math.min(1,dt*30);
-  ride(dt);
-  let hit=items.find(i=>Math.abs(i.y-PY)<(i.e==="bus"?100:i.e==="pothole"?50:74)&&Math.abs(LX[i.l]-px)<60);
-  if(hit&&hit.e==="pothole"&&p===2){items=items.filter(i=>i!==hit);tip=0;hit=null;say("🍅 No tip!")}
-  items=items.filter(i=>i.y<720);
-  $("s").textContent=Math.floor(time*10)+bonus;
-  draw();
-  if(hit)return over();
-  requestAnimationFrame(loop);
-}
-function over(){
-  on=false;tone(200,.5,"sawtooth",40);const s=Math.floor(time*10)+bonus;
-  if(s>best){best=s;$("b").textContent=s;try{localStorage.setItem("rush-best",s)}catch(e){}}
-  $("t").textContent=`Crash! You scored ${s}.`;$("go").textContent="Play again";$("msg").hidden=false;
-}
-function start(){
-  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-  tone(440,.2,"triangle",880);
-  lane=1;px=180;items=[];time=0;gap=0;on=true;p=-1;left=2;tip=0;bonus=0;turn=0;cool=0;say("Passengers will hop in!");$("msg").hidden=true;$("go").blur();
-  last=performance.now();requestAnimationFrame(loop);
-}
-const move=d=>{
-  if(!on)return;const n=Math.max(0,Math.min(2,lane+d));if(n===lane)return;
-  if(p===0){tip=Math.max(0,tip-10);say(`👵 Aiyo! Tip ${tip}`)}
-  if(p===1&&items.some(i=>i.l===lane&&PY-i.y>0&&PY-i.y<170)){tip+=25;say(`🧑‍🎓 Wow! Tip ${tip}`)}
-  lane=n;tone(300,.08,"triangle",500);
-};
-$("horn").onpointerdown=e=>{e.preventDefault();horn()};
-addEventListener("keydown",e=>{if(e.key==="h"||e.key==="H")horn()});
-$("go").onclick=start;
-addEventListener("keydown",e=>{if(e.key==="ArrowLeft")move(-1);if(e.key==="ArrowRight")move(1)});
-$("c").addEventListener("pointerdown",e=>{const r=$("c").getBoundingClientRect();move(e.clientX<r.left+r.width/2?-1:1)});
-draw();
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Auto Rickshaw Rush</title>
+    <meta
+      name="claude:search"
+      content="A lane-dodging driving game. Steer an auto rickshaw past cows, potholes and buses as the speed rises. Play with taps or arrow keys."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        background: #141416;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        touch-action: none;
+        user-select: none;
+      }
+      #top {
+        font-size: 18px;
+        font-weight: 700;
+      }
+      #wrap {
+        position: relative;
+        width: min(100%, 520px, calc((100vh - 44px) * 0.5625));
+        aspect-ratio: 9/16;
+      }
+      #tb {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 8px;
+        width: 0;
+        background: #ffd23f;
+        pointer-events: none;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #msg {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #000a;
+        text-align: center;
+        gap: 12px;
+        padding: 16px;
+      }
+      #msg[hidden] {
+        display: none;
+      }
+      button {
+        font-size: 20px;
+        font-weight: 700;
+        padding: 14px 32px;
+        border: 0;
+        border-radius: 12px;
+        background: #ffd23f;
+        color: #241a33;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="top">Score <span id="s">0</span> · Best <span id="b">0</span></div>
+    <div id="wrap">
+      <canvas id="c" width="360" height="640"></canvas>
+      <div
+        id="say"
+        style="
+          position: absolute;
+          top: 8px;
+          left: 50%;
+          transform: translateX(-50%);
+          white-space: nowrap;
+          padding: 6px 14px;
+          border-radius: 12px;
+          background: #fff;
+          color: #241a33;
+          font-size: 15px;
+          font-weight: 700;
+          text-align: center;
+          pointer-events: none;
+        "
+      >
+        Passengers will hop in!
+      </div>
+      <div id="tb"></div>
+      <button
+        id="horn"
+        style="
+          position: absolute;
+          right: 2px;
+          bottom: 12px;
+          width: 56px;
+          height: 56px;
+          padding: 0;
+          border-radius: 50%;
+          border: 5px solid transparent;
+          font-size: 13px;
+          box-shadow: 0 4px 10px #0008;
+        "
+      >
+        HORN
+      </button>
+      <div id="msg">
+        <h1>Auto Rickshaw Rush</h1>
+        <p id="t">Tap left or right side, or use arrow keys.</p>
+        <button id="go">Start</button>
+      </div>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        x = $("c").getContext("2d");
+      let best = 0;
+      try {
+        best = +localStorage.getItem("rush-best") || 0;
+      } catch (e) {}
+      $("b").textContent = best;
+      let lane = 1,
+        px = 180,
+        items = [],
+        time = 0,
+        gap = 0,
+        last = 0,
+        on = false;
+      let p = -1,
+        left = 2,
+        tip = 0,
+        bonus = 0,
+        turn = 0,
+        cool = 0;
+      const P = [
+        ["👵 Gently!", 100],
+        ["🧑‍🎓 Swerve late!", 0],
+        ["🍅 No potholes!", 100],
+      ];
+      const say = (t) => ($("say").textContent = t);
+      let ac;
+      function tone(f, d, type = "square", end = f, at = 0) {
+        if (!ac) return;
+        const t = ac.currentTime + at,
+          o = ac.createOscillator(),
+          g = ac.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f, t);
+        o.frequency.exponentialRampToValueAtTime(end, t + d);
+        g.gain.setValueAtTime(0.2, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + d);
+        o.connect(g);
+        g.connect(ac.destination);
+        o.start(t);
+        o.stop(t + d);
+      }
+      function ride(dt) {
+        left -= dt;
+        cool -= dt;
+        const h = 100 - Math.max(0, cool) * 20;
+        $("horn").style.background =
+          `linear-gradient(#241a33,#241a33) padding-box,conic-gradient(#ffd23f ${h}%,#777 0) border-box`;
+        $("horn").style.color = h < 100 ? "#999" : "#ffd23f";
+        $("tb").style.width =
+          p < 0 ? "0" : Math.max(0, (left / 12) * 100) + "%";
+        if (left > 0) return;
+        if (p < 0) {
+          p = turn++ % 3;
+          tip = P[p][1];
+          left = 12;
+          say(P[p][0]);
+        } else {
+          bonus += tip;
+          tone(660, 0.1, "sine");
+          tone(990, 0.2, "sine", 990, 0.1);
+          say(`Dropped! Tip +${tip}`);
+          p = -1;
+          left = 3;
+        }
+      }
+      function horn() {
+        if (!on || cool > 0) return;
+        cool = 5;
+        say("PEEP PEEP!");
+        tone(420, 0.15);
+        tone(420, 0.2, "square", 420, 0.2);
+        items = items.filter(
+          (i) =>
+            !(i.l === lane && i.y < PY && (i.e === "cow" || i.e === "dog")),
+        );
+      }
+      const LX = [60, 180, 300],
+        PY = 520;
+      function box(c, a, b, w, h, r) {
+        x.fillStyle = c;
+        x.beginPath();
+        x.roundRect(a, b, w, h, r);
+        x.fill();
+      }
+      function oval(c, a, b, w, h) {
+        x.fillStyle = c;
+        x.beginPath();
+        x.ellipse(a, b, w, h, 0, 0, 7);
+        x.fill();
+      }
+      function sprite(k, a, b) {
+        x.save();
+        x.translate(a, b);
+        oval("#0004", 5, 7, 28, k === "bus" ? 60 : 40);
+        if (k === "auto") {
+          box("#111", -5, -46, 10, 18, 4);
+          box("#111", -30, 14, 10, 24, 4);
+          box("#111", 20, 14, 10, 24, 4);
+          box("#f2c200", -24, -20, 48, 62, 10);
+          box("#f2c200", -15, -40, 30, 26, 12);
+          box("#9fd3ee", -17, -22, 34, 12, 4);
+          box("#1c7a3e", -21, -8, 42, 42, 9);
+          box("#2a9652", -15, -3, 30, 32, 7);
+          box("#e33", -20, 37, 9, 5, 2);
+          box("#e33", 11, 37, 9, 5, 2);
+          oval("#fff8c4", 0, -35, 5, 4);
+        } else if (k === "bus") {
+          box("#111", -33, -44, 8, 22, 3);
+          box("#111", 25, -44, 8, 22, 3);
+          box("#111", -33, 26, 8, 22, 3);
+          box("#111", 25, 26, 8, 22, 3);
+          box("#c9402f", -28, -64, 56, 128, 10);
+          box("#9fd3ee", -23, -58, 46, 16, 5);
+          box("#e8e0d0", -20, -34, 40, 82, 6);
+          box("#bbb3a4", -13, -22, 26, 20, 4);
+          box("#bbb3a4", -13, 14, 26, 20, 4);
+        } else if (k === "car") {
+          box("#111", -28, -30, 8, 18, 3);
+          box("#111", 20, -30, 8, 18, 3);
+          box("#111", -28, 16, 8, 18, 3);
+          box("#111", 20, 16, 8, 18, 3);
+          box("#2f6fc4", -24, -42, 48, 84, 14);
+          box("#9fd3ee", -18, -20, 36, 16, 5);
+          box("#4a88d8", -18, -2, 36, 26, 5);
+          box("#9fd3ee", -16, 24, 32, 9, 3);
+        } else {
+          const c = k === "cow" ? "#eee6da" : "#a9713f",
+            d = k === "cow" ? "#5a3d2b" : "#6e4526";
+          if (k === "dog") x.scale(0.65, 0.65);
+          for (const i of [-19, 19])
+            for (const j of [-12, 26]) oval(d, i, j, 6, 10);
+          oval(c, 0, 8, 21, 36);
+          oval(d, -7, 0, 9, 13);
+          oval(d, 9, 22, 8, 10);
+          oval(d, -15, -32, 9, 5);
+          oval(d, 15, -32, 9, 5);
+          oval(c, 0, -36, 12, 17);
+          oval(d, 0, -49, 8, 6);
+          if (k === "cow") {
+            oval("#c9a86a", -9, -44, 3, 8);
+            oval("#c9a86a", 9, -44, 3, 8);
+          }
+          box(d, -2, 42, 4, 20, 2);
+        }
+        x.restore();
+      }
+      function draw() {
+        x.fillStyle = "#3d3d46";
+        x.fillRect(0, 0, 360, 640);
+        x.fillStyle = "#fff";
+        const off = (time * 300) % 80;
+        for (let y = -80 + off; y < 640; y += 80) {
+          x.fillRect(118, y, 4, 40);
+          x.fillRect(238, y, 4, 40);
+        }
+        box("#d9b23c", 4, 0, 5, 640, 0);
+        box("#d9b23c", 351, 0, 5, 640, 0);
+        for (const i of items) {
+          if (i.e === "pothole") {
+            oval("#6b655f", LX[i.l], i.y, 38, 25);
+            oval("#1d1a1c", LX[i.l] + 3, i.y + 2, 30, 19);
+          } else sprite(i.e, LX[i.l], i.y);
+        }
+        sprite("auto", px, PY);
+      }
+      function loop(now) {
+        if (!on) return;
+        const dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        time += dt;
+        const speed = Math.min(520, 220 + time * 8);
+        gap -= speed * dt;
+        if (gap <= 0) {
+          items.push({
+            l: Math.floor(Math.random() * 3),
+            y: -80,
+            e: ["cow", "dog", "bus", "car", "pothole"][
+              Math.floor(Math.random() * 5)
+            ],
+          });
+          gap = 260;
+        }
+        for (const i of items) i.y += speed * dt;
+        px += (LX[lane] - px) * Math.min(1, dt * 30);
+        ride(dt);
+        let hit = items.find(
+          (i) =>
+            Math.abs(i.y - PY) <
+              (i.e === "bus" ? 100 : i.e === "pothole" ? 50 : 74) &&
+            Math.abs(LX[i.l] - px) < 60,
+        );
+        if (hit && hit.e === "pothole" && p === 2) {
+          items = items.filter((i) => i !== hit);
+          tip = 0;
+          hit = null;
+          say("🍅 No tip!");
+        }
+        items = items.filter((i) => i.y < 720);
+        $("s").textContent = Math.floor(time * 10) + bonus;
+        draw();
+        if (hit) return over();
+        requestAnimationFrame(loop);
+      }
+      function over() {
+        on = false;
+        tone(200, 0.5, "sawtooth", 40);
+        const s = Math.floor(time * 10) + bonus;
+        if (s > best) {
+          best = s;
+          $("b").textContent = s;
+          try {
+            localStorage.setItem("rush-best", s);
+          } catch (e) {}
+        }
+        $("t").textContent = `Crash! You scored ${s}.`;
+        $("go").textContent = "Play again";
+        $("msg").hidden = false;
+      }
+      function start() {
+        try {
+          ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+          ac.resume();
+        } catch (e) {}
+        tone(440, 0.2, "triangle", 880);
+        lane = 1;
+        px = 180;
+        items = [];
+        time = 0;
+        gap = 0;
+        on = true;
+        p = -1;
+        left = 2;
+        tip = 0;
+        bonus = 0;
+        turn = 0;
+        cool = 0;
+        say("Passengers will hop in!");
+        $("msg").hidden = true;
+        $("go").blur();
+        last = performance.now();
+        requestAnimationFrame(loop);
+      }
+      const move = (d) => {
+        if (!on) return;
+        const n = Math.max(0, Math.min(2, lane + d));
+        if (n === lane) return;
+        if (p === 0) {
+          tip = Math.max(0, tip - 10);
+          say(`👵 Aiyo! Tip ${tip}`);
+        }
+        if (
+          p === 1 &&
+          items.some((i) => i.l === lane && PY - i.y > 0 && PY - i.y < 170)
+        ) {
+          tip += 25;
+          say(`🧑‍🎓 Wow! Tip ${tip}`);
+        }
+        lane = n;
+        tone(300, 0.08, "triangle", 500);
+      };
+      $("horn").onpointerdown = (e) => {
+        e.preventDefault();
+        horn();
+      };
+      addEventListener("keydown", (e) => {
+        if (e.key === "h" || e.key === "H") horn();
+      });
+      $("go").onclick = start;
+      addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") move(-1);
+        if (e.key === "ArrowRight") move(1);
+      });
+      $("c").addEventListener("pointerdown", (e) => {
+        const r = $("c").getBoundingClientRect();
+        move(e.clientX < r.left + r.width / 2 ? -1 : 1);
+      });
+      draw();
+    </script>
+  </body>
 </html>
